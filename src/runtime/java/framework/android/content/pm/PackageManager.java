@@ -469,6 +469,23 @@ public class PackageManager {
     if (!own.equals(first) || !own.equals(second)) return SIGNATURE_UNKNOWN_PACKAGE;
     return SIGNATURE_MATCH;
   }
+  // API 28's signing check. A store APK keeps Meta's signature, so the game's own
+  // certificate check passes; This Guy Hates Puppies showed an authorization error
+  // while the method was missing (#210). Values from AOSP PackageManager.java.
+  public static final int CERT_INPUT_RAW_X509 = 0, CERT_INPUT_SHA256 = 1;
+  public boolean hasSigningCertificate(String pkg, byte[] certificate, int type) {
+    if (certificate == null || !model.info.packageName.equals(pkg)
+        || (type != CERT_INPUT_RAW_X509 && type != CERT_INPUT_SHA256))
+      return false;
+    try {
+      return ApkSignatures.details(RuntimeEnvironment.get().apk).hasCertificate(certificate, type == CERT_INPUT_SHA256);
+    } catch (java.io.IOException unreadable) {
+      return false;  // AOSP: a package whose signing is unknown has no certificate
+    }
+  }
+  public boolean hasSigningCertificate(int uid, byte[] certificate, int type) {
+    return uid == android.os.Process.myUid() && hasSigningCertificate(model.info.packageName, certificate, type);
+  }
   public boolean shouldShowRequestPermissionRationale(String permission) {
     return false;
   }

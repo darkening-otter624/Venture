@@ -23,7 +23,33 @@ public final class ApkSignatures {
     return s;
   }
   /** Current signers and, for a v3 signer with a proof-of-rotation, every signing certificate oldest first. */
-  public record Details(Signature[] signers, Signature[] history) {}
+  public record Details(Signature[] signers, Signature[] history) {
+    /**
+     * AOSP SigningDetails.hasCertificate and hasSha256Certificate: whether the
+     * certificate (DER X.509, or its SHA-256 when sha256) is the single current
+     * signer's or one it rotated from (the lineage ends with the current signer).
+     * An app with several signers has no rotation history and matches none.
+     */
+    public boolean hasCertificate(byte[] certificate, boolean sha256) {
+      if (certificate == null) return false;
+      List<Signature> candidates = new ArrayList<>();
+      if (history != null && history.length > 1)
+        candidates.addAll(Arrays.asList(history).subList(0, history.length - 1));
+      if (signers.length == 1) candidates.add(signers[0]);
+      for (Signature candidate : candidates) {
+        byte[] encoded = candidate.toByteArray();
+        if (Arrays.equals(sha256 ? sha256(encoded) : encoded, certificate)) return true;
+      }
+      return false;
+    }
+    private static byte[] sha256(byte[] data) {
+      try {
+        return java.security.MessageDigest.getInstance("SHA-256").digest(data);
+      } catch (java.security.NoSuchAlgorithmException e) {
+        throw new IllegalStateException(e);  // every Java platform has SHA-256
+      }
+    }
+  }
   private static final int V2 = 0x7109871a, V3 = 0xf05368c0, PROOF_OF_ROTATION = 0x3ba06f8c;
   public static Signature[] read(File apk) throws IOException {
     return details(apk).signers();

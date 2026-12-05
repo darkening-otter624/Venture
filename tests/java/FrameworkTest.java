@@ -2998,6 +2998,34 @@ public final class FrameworkTest {
         && new android.content.pm.SigningInfo(new android.content.pm.Signature[] {signer},
             new android.content.pm.Signature[] {new android.content.pm.Signature(new byte[] {2}), signer}).getSigningCertificateHistory().length == 2,
         "signing history is the current signer, or the rotation lineage");
+    {
+      // PackageManager.hasSigningCertificate (#210) matches as AOSP's SigningDetails does.
+      byte[] current = {1, 2, 3}, rotated = {4, 5}, other = {6};
+      var cur = new android.content.pm.Signature(current);
+      var single = new com.venture.runtime.ApkSignatures.Details(new android.content.pm.Signature[] {cur}, null);
+      var lineage = new com.venture.runtime.ApkSignatures.Details(new android.content.pm.Signature[] {cur},
+          new android.content.pm.Signature[] {new android.content.pm.Signature(rotated), cur});
+      var several = new com.venture.runtime.ApkSignatures.Details(
+          new android.content.pm.Signature[] {cur, new android.content.pm.Signature(other)}, null);
+      byte[] currentSha;
+      try {
+        currentSha = java.security.MessageDigest.getInstance("SHA-256").digest(current);
+      } catch (java.security.NoSuchAlgorithmException e) { throw new AssertionError(e); }
+      check(single.hasCertificate(current, false) && single.hasCertificate(currentSha, true)
+          && !single.hasCertificate(currentSha, false) && !single.hasCertificate(current, true)
+          && !single.hasCertificate(other, false) && !single.hasCertificate(null, false),
+          "the current signer's certificate matches raw or as its SHA-256");
+      check(lineage.hasCertificate(rotated, false) && lineage.hasCertificate(current, false)
+          && !single.hasCertificate(rotated, false), "a certificate the key rotated from still matches");
+      check(!several.hasCertificate(current, false) && !several.hasCertificate(other, false),
+          "an app with several signers matches no single certificate");
+      String game = packageManager.getInstalledPackages(0).get(0).packageName;
+      check(!packageManager.hasSigningCertificate("com.example.absent", current, 0)
+          && !packageManager.hasSigningCertificate(game, null, 0)
+          && !packageManager.hasSigningCertificate(game, current, 7)
+          && !packageManager.hasSigningCertificate(android.os.Process.myUid() + 1, current, 0),
+          "hasSigningCertificate is false for another package, uid, no certificate or an unknown type");
+    }
     check(android.os.Build.VERSION.SECURITY_PATCH.isEmpty() && android.os.Build.USER.equals("unknown"), "unset build properties");
     try {
       var info = packageManager.getPackageInfo(packageManager.getInstalledPackages(0).get(0).packageName, 0);
