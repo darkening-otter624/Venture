@@ -1,0 +1,26 @@
+# A fork's own Windows build: the release's zip and installer from a fixes/ branch when it is
+# pushed, or from any branch on demand. The repository's CI and release workflows run only on
+# Villagers654/Venture.
+name: Fork Windows build
+
+on:
+  push:
+    branches: ["fixes/**"]
+  workflow_dispatch:
+    inputs:
+      test:
+        description: Also build and run the test suite
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read  # earlier runs' artifacts (.github/actions/earlier-result)
+
+jobs:
+  windows:
+    if: github.repository != 'Villagers654/Venture'
+    uses: ./.github/workflows/windows.yml
+    with:
+      test: ${{ inputs.test == true }}
+      package: true
