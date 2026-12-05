@@ -1455,6 +1455,10 @@ TEST_CASE(
     CHECK((caps.capabilities & 0x4000u) != 0); // ModelOculusTouch
     CHECK((caps.capabilities & 0x0800u) == 0); // no ModelGearVR emulation target
   }
+  // An app that asks for a remote's capabilities reads the controller itself:
+  // remote emulation then taps the headset touchpad on a stick click only, not
+  // also on the trigger or A it already sees (#162).
+  CHECK(vr::state().reads_remote);
   CHECK(vg::vrapi_SetRemoteEmulation(mobile, true) == vr::abi::success);
   CHECK(vg::vrapi_SetRemoteEmulation(mobile, false) == vr::abi::success);
   vr::abi::Event event{};

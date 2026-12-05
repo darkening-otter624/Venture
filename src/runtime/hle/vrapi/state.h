@@ -89,6 +89,9 @@ struct State {
   // vrapi_SetRemoteEmulation: a Gear VR-era app's controller also acts as the
   // headset's touchpad and back button (on until the app turns it off).
   bool remote_emulation = true;
+  // The app asked for a tracked remote's capabilities: it reads the controller
+  // itself (vrapi_GetCurrentInputState), not only the headset's touchpad.
+  bool reads_remote = false;
   std::map<TextureSwapChain *, std::unique_ptr<Ring>> rings;
   std::map<std::int32_t, std::int32_t> properties;
   std::map<std::int32_t, float> float_properties;

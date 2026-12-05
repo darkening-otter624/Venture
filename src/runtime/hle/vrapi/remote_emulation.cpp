@@ -35,10 +35,14 @@ Emulation &emulation() {
   return e;
 }
 
-bool wanted() {
+struct Wanted {
+  bool on = false, reads_remote = false;
+};
+Wanted wanted() {
   std::lock_guard lock(state().mutex);
   const auto &init = state().init;
-  return state().initialized && state().remote_emulation && (init.major == 0 || init.minor < 16);
+  return {state().initialized && state().remote_emulation && (init.major == 0 || init.minor < 16),
+          state().reads_remote};
 }
 
 bool read(Mobile *mobile, std::uint32_t id, RemoteState &out) {
@@ -49,11 +53,17 @@ bool read(Mobile *mobile, std::uint32_t id, RemoteState &out) {
 } // namespace
 
 void frame(Mobile *mobile) {
-  if (!wanted()) return;
+  const auto want = wanted();
+  if (!want.on) return;
   RemoteState left, right;
   const bool has_left = read(mobile, 1, left), has_right = read(mobile, 2, right);
-  // Tap: the trigger, A or a stick click (the touchpad's click on a Gear VR controller).
-  const bool tap = has_right && (right.buttons & (0x20000000u | 1u | 0x80000000u));
+  // Tap: a stick click (the touchpad's click on a Gear VR controller). The
+  // trigger and A tap too for an app that reads only the headset's touchpad
+  // (Cubey Tube). An app that reads the controller sees them there, and a tap
+  // on top was a second press it took instead: Dead and Buried and Elevator...
+  // to the Moon! (VrApi 1.13 OVRInput) lost the trigger and A (#162).
+  const std::uint32_t taps = 0x80000000u | (want.reads_remote ? 0u : 0x20000000u | 1u);
+  const bool tap = has_right && (right.buttons & taps);
   // Back: B, or the left controller's Y or menu button.
   const bool back = (has_right && (right.buttons & 2u)) || (has_left && (left.buttons & (0x200u | 0x100000u)));
   // Swipe: the right stick pushed most of the way.

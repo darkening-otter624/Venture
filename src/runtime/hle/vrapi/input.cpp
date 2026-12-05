@@ -376,6 +376,7 @@ std::int32_t vrapi_GetInputDeviceCapabilities(Mobile *mobile, InputHeader *out) 
     caps->buttons =
         0x20000000 | 0x04000000 | 0x80000000 | (id == 1 ? 0x100 | 0x200 | 0x100000 : 1 | 2);
     caps->touches = 0x40 | 0x20 | (id == 1 ? 4 | 8 : 1 | 2);
+    state().reads_remote = true;
     return success;
   }
   if (out->type == 32 && id >= 3 && id <= 4 && state().input.hands_supported) {
