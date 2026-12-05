@@ -3026,6 +3026,10 @@ public final class FrameworkTest {
           && !packageManager.hasSigningCertificate(android.os.Process.myUid() + 1, current, 0),
           "hasSigningCertificate is false for another package, uid, no certificate or an unknown type");
     }
+    // Meta's Spatial SDK names Horizon OS task containers (Lumenoir, #196) and shows panels through
+    // a virtual display when the service is absent.
+    check(packaged.getSystemService(horizonos.app.container.TaskContainerManager.class) == null,
+        "no Horizon OS task container service");
     check(android.os.Build.VERSION.SECURITY_PATCH.isEmpty() && android.os.Build.USER.equals("unknown"), "unset build properties");
     try {
       var info = packageManager.getPackageInfo(packageManager.getInstalledPackages(0).get(0).packageName, 0);
