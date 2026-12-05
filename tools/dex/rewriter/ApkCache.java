@@ -317,7 +317,7 @@ public final class ApkCache {
             // a deferred class still fails verification/linkage if actually reached.
             boolean deferred = true;
             Set<String> frameworkClasses = classNames(framework);
-            for (Object o : failures) deferred &= deferredLinkage((Map<?, ?>) o, frameworkClasses);
+            for (Object o : failures) deferred &= deferredLinkage((Map<?, ?>) o, frameworkClasses, classes);
             report.put("translation_complete", Files.exists(merged) && deferred);
         } catch (Exception e) {
             failures.add(map("stage", "pipeline", "detail", message(e)));
@@ -348,7 +348,21 @@ public final class ApkCache {
         return names;
     }
 
-    static boolean deferredLinkage(Map<?, ?> f, Set<String> frameworkClasses) {
+    // Packages the app loader takes from the APK when it ships the class, ahead of the
+    // framework's copy (dalvik.system.BaseDexClassLoader.APK_FIRST: keep the two alike).
+    static final String[] APK_FIRST = {
+        "com/google/android/gms/tasks/", "com/google/android/play/core/tasks/",
+        "com/google/android/play/core/assetpacks/", "com/google/android/play/core/listener/",
+        "androidx/lifecycle/", "org/apache/http/",
+    };
+
+    static boolean apkFirst(String internalName) {
+        for (String prefix : APK_FIRST)
+            if (internalName.startsWith(prefix)) return true;
+        return false;
+    }
+
+    static boolean deferredLinkage(Map<?, ?> f, Set<String> frameworkClasses, Set<String> appClasses) {
         // A missing framework method or field fails only the call that reaches it, as on ART.
         if ("framework-member".equals(f.get("stage"))) return true;
         if ("frames".equals(f.get("stage"))) return str(f, "detail").contains("missing frame hierarchy:");
@@ -366,8 +380,11 @@ public final class ApkCache {
             if ("java.lang.IllegalAccessError".equals(kind) || "java.lang.IncompatibleClassChangeError".equals(kind)) {
                 Matcher m = UNLINKABLE_CLASS.matcher(str(f, "detail"));
                 if (!m.find()) return false;
-                String other = m.group(1) != null ? m.group(1) : m.group(2) != null ? m.group(2) : m.group(3);
-                return !frameworkClasses.contains(other.replace('.', '/'));
+                String other = (m.group(1) != null ? m.group(1) : m.group(2) != null ? m.group(2) : m.group(3)).replace('.', '/');
+                // The verifier links the framework's copy first, but an APK that ships its own copy of
+                // a class in an APK-first package runs with that one: 4XVR's HttpClient 4.4 extends its
+                // own BasicHttpParams, final in Android's legacy HttpClient (#197).
+                return !frameworkClasses.contains(other) || (apkFirst(other) && appClasses.contains(other));
             }
             return "java.lang.NoClassDefFoundError".equals(kind) || "java.lang.ClassNotFoundException".equals(kind)
                 || "java.lang.VerifyError".equals(kind);

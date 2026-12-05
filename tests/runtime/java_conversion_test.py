@@ -292,6 +292,47 @@ public class Holder {
             self.assertTrue(any("superclass access check failed" in str(f.get("detail")) for f in report["failures"]),
                             report["failures"])
 
+    def test_bundled_copy_of_an_apk_first_framework_class_is_deferred(self):
+        # 4XVR bundles HttpClient 4.4, whose SyncBasicHttpParams extends its own BasicHttpParams;
+        # Android's legacy one in the framework is final. The app loader takes org.apache.http
+        # from the APK first, so only an APK without its own copy links against the framework's.
+        with tempfile.TemporaryDirectory(prefix="java-apk-first-", dir=ROOT / "build") as temp:
+            root = Path(temp)
+            params = root / "src/org/apache/http/params/BasicHttpParams.java"
+            params.parent.mkdir(parents=True)
+            (root / "src/app").mkdir()
+            (root / "src/app/SyncParams.java").write_text(
+                "package app; public class SyncParams extends org.apache.http.params.BasicHttpParams {}", encoding="utf-8")
+            javac = [java_tool("javac"), "-Xlint:-options", "--release", "8"]
+            params.write_text("package org.apache.http.params; public class BasicHttpParams {}", encoding="utf-8")
+            subprocess.run(javac + ["-d", str(root / "app"), str(params), str(root / "src/app/SyncParams.java")], check=True)
+            params.write_text("package org.apache.http.params; public final class BasicHttpParams {}", encoding="utf-8")
+            subprocess.run(javac + ["-d", str(root / "framework"), str(params)], check=True)
+            framework = root / "framework.jar"
+            with zipfile.ZipFile(framework, "w") as jar:
+                jar.write(root / "framework/org/apache/http/params/BasicHttpParams.class", "org/apache/http/params/BasicHttpParams.class")
+
+            def apk(name, classes):
+                jar_path, dex = root / (name + ".jar"), root / (name + ".dex")
+                with zipfile.ZipFile(jar_path, "w") as jar:
+                    for cls in classes:
+                        jar.write(root / "app" / cls, cls)
+                subprocess.run([java_tool("java"), "-cp", str(DEPS / "dex2jar/lib/*"), "com.android.dx.command.Main",
+                                "--dex", "--min-sdk-version=26", "--output=" + str(dex), str(jar_path)], check=True)
+                path = root / (name + ".apk")
+                with zipfile.ZipFile(path, "w") as archive:
+                    archive.write(dex, "classes.dex")
+                return path
+
+            bundled = apk("bundled", ("org/apache/http/params/BasicHttpParams.class", "app/SyncParams.class"))
+            _, report = convert(bundled, "com.venture.apkfirst", root / "cache", framework=[framework])
+            self.assertTrue(report["translation_complete"], report["failures"])
+            self.assertTrue(any(f.get("kind") == "java.lang.IncompatibleClassChangeError" for f in report["failures"]),
+                            report["failures"])
+            alone = apk("alone", ("app/SyncParams.class",))
+            _, report = convert(alone, "com.venture.apkfirst", root / "cache", framework=[framework])
+            self.assertFalse(report["translation_complete"], report["failures"])
+
     def test_missing_external_class_never_publishes_ready_cache(self):
         with tempfile.TemporaryDirectory(prefix="java-missing-", dir=ROOT / "build") as temp:
             root = Path(temp)
