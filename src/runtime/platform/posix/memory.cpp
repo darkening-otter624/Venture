@@ -331,8 +331,14 @@ int protection(std::uint32_t p) {
 }
 void set_guest_code_executable(bool executable) { guest_code_executable.store(executable, std::memory_order_relaxed); }
 std::uint64_t reservation_granularity() { return 4096; }
+// MAP_NORESERVE: committing part of a reservation (mprotect to writable) is not
+// charged against the host's commit limit, as on Android, which always
+// overcommits (vm.overcommit_memory=1). Linux's default heuristic otherwise
+// refuses one commit larger than RAM plus swap: DOWNSHOT's 48 GiB read-write
+// mapping failed on PCs with 16 GB (#183). A host in strict mode (2) ignores
+// the flag and keeps its limit.
 GuestAddr reserve(GuestAddr address, std::uint64_t size, bool exact) {
-  auto p = mmap(g2h(address), size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS |
+  auto p = mmap(g2h(address), size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE |
                 (exact ? MAP_FIXED_NOREPLACE : 0), -1, 0);
   return p == MAP_FAILED ? 0 : h2g(p);
 }

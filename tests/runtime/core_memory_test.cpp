@@ -260,3 +260,38 @@ TEST_CASE("core memory commits an anonymous mapping larger than the commit limit
   CHECK(space.unmap(p, 1 << 20) == 0);
 }
 #endif
+#ifdef __linux__
+#include <fstream>
+#include <string>
+// Android always overcommits, so games map more than RAM plus swap read-write
+// (DOWNSHOT asked for 48 GiB, #183). Linux's default heuristic refuses one such
+// commit unless the guest reservation is MAP_NORESERVE.
+TEST_CASE("core memory maps an anonymous range larger than RAM plus swap") {
+  std::ifstream mode_file("/proc/sys/vm/overcommit_memory");
+  int mode = 0;
+  if (!(mode_file >> mode) || mode == 2) return;  // strict accounting keeps its limit
+  std::ifstream meminfo("/proc/meminfo");
+  std::uint64_t total = 0;
+  for (std::string key; meminfo >> key;) {
+    std::uint64_t kib = 0;
+    std::string unit;
+    meminfo >> kib >> unit;
+    if (key == "MemTotal:" || key == "SwapTotal:") total += kib << 10;
+  }
+  REQUIRE(total > 0);
+  const std::uint64_t size = (total + (4ull << 30) + 0xfffff) & ~0xfffffull;
+  if (size > (128ull << 30)) return;  // more than the guest arena holds beside other tests
+  auto& space = AddressSpace::get();
+  auto mapped = space.map(0, size, kProtRead | kProtWrite, kMapPrivate | kMapAnonymous, nullptr, 0, "[overcommit]");
+  REQUIRE(mapped > 0);
+  const auto p = static_cast<GuestAddr>(mapped);
+  *g2h<std::uint64_t>(p) = 0x1234;
+  *g2h<std::uint64_t>(p + size - 8) = 0x9abc;
+  // A protection change there and back keeps the bytes and commits again.
+  CHECK(space.protect(p, size, kProtRead) == 0);
+  CHECK(space.protect(p, size, kProtRead | kProtWrite) == 0);
+  CHECK(*g2h<std::uint64_t>(p) == 0x1234);
+  CHECK(*g2h<std::uint64_t>(p + size - 8) == 0x9abc);
+  CHECK(space.unmap(p, size) == 0);
+}
+#endif
