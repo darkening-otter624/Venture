@@ -5,6 +5,7 @@
 #include "xr/display_memory.h"
 #include "xr/host_xr.h"
 #include "xr/openxr_layers.h"
+#include "xr/steamvr_client_log.h"
 #include <openxr/openxr.h>
 #include <algorithm>
 #include <cstdio>
@@ -39,6 +40,9 @@ const std::vector<ApiLayer>& user_left_out_layers() {
 }
 QuietLibraryErrors::QuietLibraryErrors() = default;
 QuietLibraryErrors::~QuietLibraryErrors() = default;
+// The test host is not SteamVR.
+bool steamvr_runtime() { return false; }
+bool steamvr_saw_no_headset() { return false; }
 }
 namespace venture::openxr_layers {
 // No other installed runtime to name beside the test host.

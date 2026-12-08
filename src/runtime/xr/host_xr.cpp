@@ -4,6 +4,7 @@
 #include "xr/host_extensions.h"
 #include "xr/display_memory.h"
 #include "xr/openxr_layers.h"
+#include "xr/steamvr_client_log.h"
 #include "common/environment.h"
 #include "common/openxr_layers.h"
 
@@ -255,9 +256,34 @@ HostXr initialize_host() {
     std::string unloadable;
     if (XR_FAILED(result) && creating_instance(operation) && result != XR_ERROR_RUNTIME_UNAVAILABLE)
       result = create_without_broken_layers(h, operation, result, unloadable);
+    // SteamVR refuses the instance while no headset is connected to it (a Steam
+    // Frame or Quest not streaming yet) and while it shuts down from an earlier
+    // game: create it again until it accepts, as long as for the headset system.
+    bool steamvr_no_headset = false;
+    if (result == XR_ERROR_RUNTIME_FAILURE && creating_instance(operation) && steamvr_runtime()) {
+      steamvr_no_headset = steamvr_saw_no_headset();
+      if (system_wait.count() > 0) {
+        log::info("xr", "SteamVR did not create the instance{}; trying again for up to {} s",
+                  steamvr_no_headset ? " because no headset is connected to it" : "",
+                  std::chrono::duration_cast<std::chrono::seconds>(system_wait).count());
+        const auto deadline = std::chrono::steady_clock::now() + system_wait;
+        while (result == XR_ERROR_RUNTIME_FAILURE && creating_instance(operation) &&
+               std::chrono::steady_clock::now() < deadline) {
+          std::this_thread::sleep_for(std::chrono::seconds(1));
+          result = create_instance(h, operation);
+        }
+        if (XR_SUCCEEDED(result))
+          log::info("xr", "SteamVR created the instance");
+        else if (result == XR_ERROR_RUNTIME_FAILURE)
+          steamvr_no_headset = steamvr_saw_no_headset();
+        else
+          steamvr_no_headset = false;
+      }
+    }
     if (XR_FAILED(result)) {
       if (operation) {
-        h.error = host_initialization_error(result, operation);
+        h.error = steamvr_no_headset && !environment::flatpak_steamvr() ? kSteamVrNoHeadsetError
+                                                                        : host_initialization_error(result, operation);
         if (!unloadable.empty())
           h.error += ". Also, " + unloadable + ". Repair or uninstall the program that installed it";
       }
@@ -314,6 +340,10 @@ std::string host_initialization_error(std::int32_t result, const char *operation
   return std::string("The OpenXR runtime could not ") + operation +
          " (XrResult " + std::to_string(result) + ")";
 }
+const char *const kSteamVrNoHeadsetError =
+    "SteamVR has no headset connected (XrResult -2). Connect your headset to SteamVR first (Steam Frame: connect it "
+    "to this PC from the headset; Quest: Steam Link, Air Link or Quest Link), wait until SteamVR shows it as "
+    "connected, then press Play again. You can also start the game from your Steam library in the headset.";
 std::int32_t wait_for_system(const std::function<std::int32_t()> &get_system,
                              std::chrono::milliseconds limit, std::chrono::milliseconds interval) {
   const auto deadline = std::chrono::steady_clock::now() + limit;

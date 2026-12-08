@@ -71,10 +71,16 @@ std::uint64_t host_procedure_generation();
 void invalidate_host_procedures();
 // Describe a loader failure without consulting runtime registration.
 std::string host_initialization_error(std::int32_t result, const char *operation);
+// What the player is told when SteamVR had no headset for the game
+// (xr/steamvr_client_log.h).
+extern const char *const kSteamVrNoHeadsetError;
 // Configure before first use: keep polling xrGetSystem for up to `limit`
 // while the runtime reports the headset as temporarily unavailable
-// (XR_ERROR_FORM_FACTOR_UNAVAILABLE, e.g. while SteamVR starts). The default
-// zero queries once. Returns false once host_xr() has initialized.
+// (XR_ERROR_FORM_FACTOR_UNAVAILABLE, e.g. while SteamVR starts), and keep
+// creating the instance again for as long while SteamVR refuses it with
+// XR_ERROR_RUNTIME_FAILURE (no headset connected to it yet, or still shutting
+// down from an earlier game). The default zero queries once. Returns false
+// once host_xr() has initialized.
 bool set_application_identity(std::string_view label, std::string_view package, std::int64_t version);
 bool set_system_wait(std::chrono::milliseconds limit);
 // The configured application name (the game's label), for window titles.

@@ -23,6 +23,11 @@ TEST_CASE("debug report: known causes, most specific first") {
                          "VRInitError_Driver_WirelessHmdNotConnectedAndNoSteam\n");
   REQUIRE(no_hmd);
   CHECK(no_hmd->cause.find("found no headset") != std::string::npos);
+  // The runtime names it itself once SteamVR's client log says so (Steam Frame not
+  // connected yet, GILLA on Windows).
+  auto frame = diagnose("E [runtime] SteamVR has no headset connected (XrResult -2). Connect your headset ...\n");
+  REQUIRE(frame);
+  CHECK(frame->cause.find("found no headset") != std::string::npos);
   // An implicit OpenXR layer whose DLL does not load failed the instance (Haymaker
   // report, Venture 0.2.4): the report's own check of the layers names it.
   constexpr std::string_view loader_failure =
